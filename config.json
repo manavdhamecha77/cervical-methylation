@@ -1,0 +1,14 @@
+{
+  "annotation": "data/geo/GSE46306_Matrix_processed2.txt",
+  "matrices": {
+    "99511": "data/geo/99511.gz",
+    "46306": "data/geo/46306.gz"
+  },
+  "matrix_sha256": {
+    "99511": "85a229878f439d1aadb18f2a58338845f4b2b4452553f791d2ec36dd54c31a43",
+    "46306": "65f5e6f25bb84b03bb16df78c3e7472cf41a40c1edb7e1b55d39713313a69f94"
+  },
+  "permutation_seed": 139051,
+  "workers": 2,
+  "annotation_sha256": "0acc5e420fe2fbd90d61ebbeda2f0d2d5113c0fa960bba9faf379489195e3fbc"
+}
