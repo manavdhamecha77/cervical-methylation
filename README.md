@@ -12,9 +12,18 @@ Reproducible analyses for *Compact DNA Methylation Panels for Cervical Precancer
 - `config.json`: source paths, SHA-256 hashes, worker default and permutation seed.
 - `requirements.txt`: pinned Python dependencies.
 
-## Reproduce
+## Data
 
-Use 64-bit Python 3.10.11. The reference environment is Windows; on Linux or macOS replace `\.venv\Scripts\python.exe` with `.venv/bin/python`. The complete permutation and augmentation stages can take a long time. Results and checkpoints are written to ignored `results/reproduction/` and can be resumed there.
+| GEO accession | Analysis cohort | Normal | CIN3 |
+| --- | --- | ---: | ---: |
+| [GSE99511](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE99511) | Primary, 64 participants | 28 | 36 |
+| [GSE46306](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE46306) | Strict secondary cohort, 37 participants | 20 | 17 |
+
+The downloader retrieves the two GEO series matrices and the GSE46306 supplementary matrix into `data/geo/`. It checks the inputs against their recorded SHA-256 hashes.
+
+## Setup
+
+Use a full Git clone and 64-bit Python 3.10.11, the reference environment. Run the commands from the repository root. The setup below uses PowerShell on Windows.
 
 ~~~powershell
 git clone https://github.com/manavdhamecha77/cervical-methylation.git
@@ -23,7 +32,13 @@ python -m venv .venv
 $py = '.\.venv\Scripts\python.exe'
 & $py -m pip install -r requirements.txt
 $env:PYTHONPATH = (Join-Path $PWD 'src')
+~~~
 
+For Bash on Linux or macOS, set `py=.venv/bin/python` and `export PYTHONPATH="$PWD/src"` after creating the environment. Replace `& $py` with `"$py"` in the commands and install the same `requirements.txt`.
+
+## Reproduce the analyses
+
+~~~powershell
 & $py dataset/download_geo.py
 & $py experiments/run_revisions.py --stage nested --cohort 46306
 & $py experiments/run_revisions.py --stage all --cohort 99511 --workers 4 --n-permutations 99
@@ -35,8 +50,22 @@ $env:PYTHONPATH = (Join-Path $PWD 'src')
 & $py -m unittest discover -s tests -p 'test_*.py' -v
 ~~~
 
-The downloader verifies the GEO series matrices and GSE46306 supplementary matrix against recorded SHA-256 hashes. Preprocessing retains 64 GSE99511 participants and the strict 37-participant GSE46306 cohort. The transfer permutation uses fixed predictions recovered from the original Git commit. Dataset links: [GSE99511](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE99511) and [GSE46306](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE46306).
+The GSE99511 `all` stage runs nested cross-validation, augmentation and the 99-draw full-pipeline permutation. The LDA command runs a separate 999-draw analysis. The archived transfer command retrieves fixed predictions from Git history, which requires the full clone. Reduce `--workers` if needed to limit memory use. Repeat the same command to resume from completed checkpoints. If the inputs, code or dependency versions change, start with a fresh output directory.
 
-Five outer split seeds are 100–104. Inner selection seeds are 2030 plus five times the zero-based repetition index plus the fold index. The full-pipeline permutation uses 99 draws and seed 139051. The LDA permutation uses 999 draws with seeds 1–999. The archived transfer permutation uses seed 2026 and 1,000,000 draws. Augmentation uses seeds 0–2; the participant-cluster bootstrap uses seed 104 and 10,000 draws. CIN3 is the positive class. Metric estimates average five repetition-level values; confidence intervals resample participants within class and retain each participant’s repeated predictions together.
+## Outputs
+
+| Path under `results/reproduction/` | Contents |
+| --- | --- |
+| `99511/`, `46306/` | Out-of-fold predictions, selected panels, fold metrics and analysis summaries |
+| `99511/` | Augmentation tables and full-pipeline and LDA permutation outputs |
+| `cmpb/` | Classification metrics, per-repetition estimates and conditional 95% confidence intervals |
+| `external_permutation.csv` | Archived transfer permutation result |
+| `verification.json` | Cohort counts, prediction coverage and output consistency checks |
+
+To extract the classification tables from existing predictions, run `evaluation/calculate_classification_metrics.py` with `--results` pointing to the directory containing `99511/` and `46306/` and `--output` pointing to the desired output directory. The script treats CIN3 as positive and reports precision, sensitivity, specificity, balanced accuracy and F1. Undefined precision and F1 are set to zero. Point estimates average five repetition-level metrics. The intervals condition on the saved predictions and resample participants within class, keeping their repeated predictions together.
+
+## Random seeds
+
+Outer splits use seeds 100–104. Inner selection uses `2030 + 5 * repetition + fold`, with zero-based indices. The full-pipeline permutation uses seed 139051, LDA uses seeds 1–999, and archived transfer uses seed 2026 for 1,000,000 draws. Augmentation uses seeds 0–2. The participant bootstrap uses seed 104 for 10,000 draws.
 
 Only scripts, configuration and dependencies are versioned. Downloaded datasets and generated results are reproducible and excluded by `.gitignore`.
