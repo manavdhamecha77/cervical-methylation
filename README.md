@@ -1,169 +1,39 @@
-# Cervical Cancer DNA Methylation Study
-### GSE99511 · Illumina HumanMethylation450K
+﻿# cervical-methylation
 
-Computational classification and candidate biomarker discovery using
-DNA methylation profiles of cervical tissue samples.
+This repository reproduces the computational analyses for *Compact DNA Methylation Panels for Cervical Precancer Classification*. It compares unrestricted and tumour-suppressor promoter searches, tests discrimination under within-chip permutation, and evaluates synthetic augmentation and simulated input perturbations.
 
-> **Framing:** This is a research-grade computational study, not a clinically
-> validated diagnostic system. Candidate CpGs require biological validation
-> before any clinical interpretation.
+## Repository structure
 
----
+- scripts/download_data.py and scripts/data.py download, validate and prepare the GEO inputs.
+- scripts/run_revisions.py runs nested cross-validation, the full-pipeline permutation test and augmentation. scripts/nested.py, scripts/augmentation.py and scripts/report.py implement the analyses and summaries.
+- scripts/run_lda_permutation.py and scripts/run_archive_transfer.py reproduce the secondary permutation analyses.
+- scripts/calculate_classification_metrics.py, scripts/verify_geo_scale.py and scripts/verify_outputs.py calculate and check manuscript results. scripts/test_*.py contain targeted tests.
+- config.json records the file paths, input hashes, worker default and permutation seed. requirements.txt pins the computational environment.
 
-## Dataset
+## Environment and reproduction
 
-| Property       | Value                          |
-|----------------|-------------------------------|
-| GEO accession  | GSE99511                       |
-| Platform       | Illumina HumanMethylation450K  |
-| Samples        | 68 total                       |
-| Normal         | 28                             |
-| CIN3           | 36                             |
-| SCC            | 4 (exploratory only)           |
-| CpGs (raw)     | 485,512                        |
-| CpGs (post-QC) | 405,336                        |
+Use 64-bit Python 3.10.11 and a full Git clone. The reference environment was Windows. The commands below use PowerShell. On Linux or macOS, use .venv/bin/python in place of the Windows Python path. Model fitting uses CPU workers with single-threaded numerical libraries. Reduce --workers if necessary on a machine with less memory. The full nested permutation analysis can take tens of minutes or longer and resumes from completed checkpoints.
 
-### What is in `data/`?
+~~~powershell
+git clone https://github.com/manavdhamecha77/cervical-methylation.git
+cd cervical-methylation
+python -m venv .venv
+$py = '.\.venv\Scripts\python.exe'
+& $py -m pip install -r requirements.txt
 
-Each GEO study has its own folder. Tabular experiment outputs stay in
-`results/`, and human-readable reports are in `html/`. The feature-selection
-benchmark currently trains on GSE99511 and uses GSE46306 as a separate
-external check.
+& $py scripts/download_data.py
+& $py scripts/run_revisions.py --stage nested --cohort 46306
+& $py scripts/run_revisions.py --stage all --cohort 99511 --workers 4 --n-permutations 99
+& $py scripts/run_lda_permutation.py
+& $py scripts/run_archive_transfer.py
+& $py scripts/verify_geo_scale.py
+& $py scripts/calculate_classification_metrics.py
+& $py scripts/verify_outputs.py
+& $py -m unittest discover -s scripts -p 'test_*.py' -v
+~~~
 
-#### `data/GSE99511/` — development cohort
+The downloader fetches and checksums the [GSE99511](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE99511) and [GSE46306](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE46306) series matrices and the GSE46306 supplementary matrix. Preprocessing retains 64 GSE99511 participants and the strict 37-participant GSE46306 cohort. The archived external transfer comparison uses fixed predictions from commit 9ff91d37d0dd2fdcd87d52278eebaefb10c36dbd, which is why it requires the original Git history.
 
-| File or folder | Contents / role |
-|---|---|
-| `source/` | Original GEO SOFT file, series matrix, and raw archive. Keep as source records. |
-| `raw/` | Extracted red/green IDAT files and 450K platform manifests. Inputs to processing and CpG annotation. |
-| `metadata/metadata.csv` | GSM-to-diagnosis mapping parsed from GEO records. |
-| `metadata/samplesheet.csv` | Illumina sample sheet generated from IDAT filenames. |
-| `metadata/sample_metadata.csv` | GSM IDs, Sentrix identifiers, and diagnoses; used by QC and modeling. |
-| `intermediate/` | Renamed IDAT copies, methylprep sample sheet, normalized beta values, and signal matrices. Recreated by `pipeline/02_process_idat.py`. |
-| `processed/GSE99511_beta_values.parquet` | Beta-value matrix from IDAT processing. |
-| `processed/labeled_beta_matrix.parquet` | Beta values joined to sample diagnoses. |
-| `processed/filtered_beta_matrix.csv.gz` | QC-filtered beta values; main feature-selection input. |
-| `processed/qc_report.txt` | Summary of filtering decisions. |
-| `processed/qc_probe_details.csv`, `processed/qc_sample_details.csv` | Probe-level and sample-level QC details. |
+Outputs appear under results/reproduction, grouped by accession. The cohort directories contain out-of-fold predictions, panels, uncertainty estimates and sensitivity summaries. The GSE99511 directory also contains augmentation results and both permutation analyses. The cmpb subdirectory contains the joint-search classification metrics and intervals. Reuse the same output directory to resume a run. If inputs, dependencies or experiment code change, use a fresh directory before starting the analysis again.
 
-#### `data/GSE46306/` — external cohort
-
-| File or folder | Contents / role |
-|---|---|
-| `GSE46306_Matrix_processed2.txt` | Original GEO processed matrix with probe annotation and sample group codes. |
-| `GSE46306_clean/GSE46306_beta_matrix.csv.gz` | Extracted probe-by-sample matrix. GEO describes these values as arcsine-square-root transformed beta values; the external-validation script reverses that transform before scoring. |
-| `GSE46306_clean/GSE46306_sample_metadata.csv` | Sample IDs and simplified group codes: `g0` normal, `g1` CIN3, `g2` cancer. The source GEO records label cancer `g3`; the simplified `g2` is a local recoding. |
-
-GSE46306 has 20 normal, 18 CIN3, and 6 cancer samples on the same 450K
-platform. The normal samples are HPV-negative while the CIN3 samples are
-HPV-positive, so this is a cautious cross-cohort check, not a clean validation
-of triage specifically among HPV-positive women. The six cancer samples are
-excluded from the main Normal-versus-CIN3 evaluation.
-
-The benchmark configuration is `feature_selection/config.json`. It selects
-original CpG probes (not PCA components) and compares panels of 5, 10, 20, and
-50 markers. Results and model artifacts are written under
-`results/feature_selection_benchmark/`. These are research candidates, not a
-clinically validated kit.
-
----
-
-## Pipeline
-
-`pipeline/` is useful when you need to rebuild processed GSE99511 inputs from
-the GEO records and IDAT files. Its first four scripts form the data
-preparation path:
-
-```
-pipeline/
-├── 01_parse_metadata.py    Parse SOFT file → metadata.csv + samplesheet.csv
-├── 02_process_idat.py      Run methylprep (Noob) on IDAT files → beta_values.parquet
-├── 03_merge_labels.py      Merge GSM labels with beta matrix → labeled_beta_matrix.parquet
-├── 04_quality_control.py   QC + probe filtering → filtered_beta_matrix.csv.gz
-└── 05_ml_pipeline.py       Full ML pipeline → all results, plots, reports
-```
-
-Steps 01–04 have already been run and their processed outputs are present.
-Keep `pipeline/` if you want to regenerate those inputs. Current feature
-selection and sensor-simulation scripts read the processed matrices directly.
-To rerun the current feature-selection benchmark:
-
-```powershell
-\.venv\Scripts\python.exe feature_selection\run_all_dataset_benchmarks.py
-```
-
----
-
-## Results
-
-The `html/` folder contains browser-readable reports:
-
-- `html/result.html` — feature-selection benchmark results.
-- `html/sensor_simulation_results.html` — hypothetical sensor-error scenarios.
-
-The top-level `results/feature_selection_benchmark/` folder keeps the
-feature-selection results needed to review the experiments:
-
-```
-results/feature_selection_benchmark/
-├── REPORT.md                         internal cross-validation summary
-├── panels/consensus_panels.csv       selected CpGs for 5/10/20/50-marker panels
-├── annotation/panel_annotations.csv  gene/probe annotations for panels
-└── external_validation_GSE46306/     external scores, predictions, panel list,
-                                      cohort metadata, and validation notes
-```
-
-The report summarizes internal cross-validation scores; the external folder
-contains the detailed external scores and predictions. Only two `.joblib`
-candidate artifacts are retained to keep this directory focused on original-
-CpG feature selection. They are research artifacts, not clinically validated
-models. Temporary fold-level files, stability frequency dumps, exploratory
-PCA/deep-learning results, and plot galleries were removed.
-
----
-
-## Key Design: No Data Leakage
-
-Every CV fold independently performs:
-1. Missing-value imputation (training mean only)
-2. Variance filtering (training variance only)
-3. The configured feature selector (training data and labels only)
-4. StandardScaler fitting (training data only)
-
-Validation fold data never touches any fitting step.
-
----
-
-## Hypothetical Sensor Error Simulation
-
-The [sensor simulation report](html/sensor_simulation_results.html) shows how
-the screened 5/10/20/50-CpG models respond to assumed random noise,
-calibration offset and gain, drift, missing readings, and combined stress
-scenarios. The reproducible code and assumptions are in `sensor-sim/`.
-
-No measurements from the planned sensor are available. These scenarios are
-hypothetical robustness checks, not estimates of the device's real error or
-evidence of clinical accuracy. Replace the assumed error levels with
-measurements from repeated reference samples when the assay/device is
-available.
-
----
-
-## Documents
-
-Project documents and the paper bibliography are in `docs/`:
-
-- `docs/CC_Kit.docx` — hardware-kit project document.
-- `docs/Research.pdf` — project research document.
-- `docs/referred_research_papers.txt` — research papers and datasets referred to.
-
----
-
-## Limitations
-
-- Small sample size (n=64 primary task)
-- 405k CpGs vs 64 samples — results require independent validation
-- Only 4 SCC samples — SCC classification is not reliable
-- Cross-sectional study — no longitudinal cancer prediction
-- GSE46306 is a small cross-cohort check; HPV status is confounded with diagnosis
-- Candidate CpGs are not clinically validated biomarkers
+The five outer split seeds are 100–104. The inner seed is 2030 plus five times the zero-based repetition index plus the fold index. The full-pipeline test uses 99 draws and seed 139051. The separate LDA test uses 999 draws with seeds 1–999. The archived transfer test uses seed 2026 and 1,000,000 draws. Augmentation uses seeds 0–2, and the participant bootstrap uses seed 104 and 10,000 draws.
