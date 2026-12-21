@@ -6,7 +6,7 @@ from scipy.spatial.distance import pdist
 from sklearn.covariance import LedoitWolf
 from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
 
-from nested import SIZES, mw_scores, screen
+from .nested import SIZES, mw_scores, screen
 def generate(z, a, b, seed, width):
     rng = np.random.default_rng(seed)
     k = z.shape[1]

@@ -5,7 +5,7 @@ import shutil
 from pathlib import Path
 from urllib.request import Request, urlopen
 
-from data import digest
+from cervical_methylation.data import digest
 
 ROOT = Path(__file__).resolve().parents[1]
 GEO = "https://ftp.ncbi.nlm.nih.gov/geo/series"

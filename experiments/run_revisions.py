@@ -17,9 +17,9 @@ import pandas as pd
 import scipy
 import sklearn
 
-from augmentation import chip_run
-from data import digest, prepare
-from nested import SELECTORS, arm, balanced, shuffle_labels, splits
+from cervical_methylation.augmentation import chip_run
+from cervical_methylation.data import digest, prepare
+from cervical_methylation.nested import SELECTORS, arm, balanced, shuffle_labels, splits
 
 ROOT = Path(__file__).resolve().parents[1]
 LOG = logging.getLogger("revision")
@@ -101,8 +101,10 @@ def execute(args, config):
     signature = dict(matrix=matrix_hash, annotation=annotation_hash, config=config,
                      versions=dict(python=platform.python_version(), numpy=np.__version__,
                                    pandas=pd.__version__, scipy=scipy.__version__, sklearn=sklearn.__version__),
-                     code={name: digest(Path(__file__).with_name(name)) for name in (
-                         "run_revisions.py", "data.py", "nested.py", "augmentation.py", "report.py")})
+                     code={name: digest(ROOT / name) for name in (
+                         "experiments/run_revisions.py", "src/cervical_methylation/data.py",
+                         "src/cervical_methylation/nested.py", "src/cervical_methylation/augmentation.py",
+                         "src/cervical_methylation/report.py")})
     out.mkdir(parents=True, exist_ok=True)
     manifest = out / "manifest.json"
     if manifest.exists() and json.loads(manifest.read_text()) != signature:

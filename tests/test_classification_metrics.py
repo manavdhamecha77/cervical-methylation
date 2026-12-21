@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from calculate_classification_metrics import ARMS, calculate, confusion, measures, validate
+from evaluation.calculate_classification_metrics import ARMS, calculate, confusion, measures, validate
 
 
 class ClassificationMetricsTests(unittest.TestCase):

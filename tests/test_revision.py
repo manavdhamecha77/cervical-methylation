@@ -2,10 +2,11 @@
 from unittest.mock import patch
 
 import numpy as np
+import cervical_methylation.nested as nested
 
-from augmentation import generate
-from nested import SIZES, balanced, arm, scenarios, screen, shuffle_labels, splits
-from report import bootstrap
+from cervical_methylation.augmentation import generate
+from cervical_methylation.nested import SIZES, balanced, arm, scenarios, screen, shuffle_labels, splits
+from cervical_methylation.report import bootstrap
 
 
 class RevisionTests(unittest.TestCase):
@@ -44,9 +45,9 @@ class RevisionTests(unittest.TestCase):
     def test_all_unrestricted_candidates_fit_on_inner_folds(self):
         x = np.random.default_rng(1).uniform(size=(30, 60))
         y = np.tile([0,1], 15)
-        with patch("nested.rankings", return_value=[np.arange(60)]*7) as ranks:
-            with patch("nested.LogisticRegression", wraps=__import__("nested").LogisticRegression) as lr:
-                with patch("nested.SVC", wraps=__import__("nested").SVC) as svc:
+        with patch("cervical_methylation.nested.rankings", return_value=[np.arange(60)]*7) as ranks:
+            with patch("cervical_methylation.nested.LogisticRegression", wraps=nested.LogisticRegression) as lr:
+                with patch("cervical_methylation.nested.SVC", wraps=nested.SVC) as svc:
                     arm(x, y, np.arange(24), np.arange(24,30), 1, None, False)
         self.assertEqual(ranks.call_count, 4)
         self.assertEqual(lr.call_count + svc.call_count, 3*56+1)

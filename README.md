@@ -1,18 +1,20 @@
 ﻿# cervical-methylation
 
-This repository reproduces the computational analyses for *Compact DNA Methylation Panels for Cervical Precancer Classification*. It compares unrestricted and tumour-suppressor promoter searches, tests discrimination under within-chip permutation, and evaluates synthetic augmentation and simulated input perturbations.
+Reproducible analyses for *Compact DNA Methylation Panels for Cervical Precancer Classification*. The workflow evaluates unrestricted and tumour-suppressor promoter searches on GSE99511 and GSE46306, with nested cross-validation, within-chip permutations, augmentation, perturbation analyses and participant-clustered confidence intervals.
 
-## Repository structure
+## Structure
 
-- scripts/download_data.py and scripts/data.py download, validate and prepare the GEO inputs.
-- scripts/run_revisions.py runs nested cross-validation, the full-pipeline permutation test and augmentation. scripts/nested.py, scripts/augmentation.py and scripts/report.py implement the analyses and summaries.
-- scripts/run_lda_permutation.py and scripts/run_archive_transfer.py reproduce the secondary permutation analyses.
-- scripts/calculate_classification_metrics.py, scripts/verify_geo_scale.py and scripts/verify_outputs.py calculate and check manuscript results. scripts/test_*.py contain targeted tests.
-- config.json records the file paths, input hashes, worker default and permutation seed. requirements.txt pins the computational environment.
+- `dataset/`: verified GEO downloads.
+- `src/cervical_methylation/`: preprocessing, model selection, augmentation and reporting functions.
+- `experiments/`: nested analysis, permutation and archived transfer entry points.
+- `evaluation/`: classification metrics and result verification.
+- `tests/`: targeted unit and output-consistency tests.
+- `config.json`: source paths, SHA-256 hashes, worker default and permutation seed.
+- `requirements.txt`: pinned Python dependencies.
 
-## Environment and reproduction
+## Reproduce
 
-Use 64-bit Python 3.10.11 and a full Git clone. The reference environment was Windows. The commands below use PowerShell. On Linux or macOS, use .venv/bin/python in place of the Windows Python path. Model fitting uses CPU workers with single-threaded numerical libraries. Reduce --workers if necessary on a machine with less memory. The full nested permutation analysis can take tens of minutes or longer and resumes from completed checkpoints.
+Use 64-bit Python 3.10.11. The reference environment is Windows; on Linux or macOS replace `\.venv\Scripts\python.exe` with `.venv/bin/python`. The complete permutation and augmentation stages can take a long time. Results and checkpoints are written to ignored `results/reproduction/` and can be resumed there.
 
 ~~~powershell
 git clone https://github.com/manavdhamecha77/cervical-methylation.git
@@ -20,20 +22,21 @@ cd cervical-methylation
 python -m venv .venv
 $py = '.\.venv\Scripts\python.exe'
 & $py -m pip install -r requirements.txt
+$env:PYTHONPATH = (Join-Path $PWD 'src')
 
-& $py scripts/download_data.py
-& $py scripts/run_revisions.py --stage nested --cohort 46306
-& $py scripts/run_revisions.py --stage all --cohort 99511 --workers 4 --n-permutations 99
-& $py scripts/run_lda_permutation.py
-& $py scripts/run_archive_transfer.py
-& $py scripts/verify_geo_scale.py
-& $py scripts/calculate_classification_metrics.py
-& $py scripts/verify_outputs.py
-& $py -m unittest discover -s scripts -p 'test_*.py' -v
+& $py dataset/download_geo.py
+& $py experiments/run_revisions.py --stage nested --cohort 46306
+& $py experiments/run_revisions.py --stage all --cohort 99511 --workers 4 --n-permutations 99
+& $py experiments/run_lda_permutation.py
+& $py experiments/run_archive_transfer.py
+& $py evaluation/verify_geo_scale.py
+& $py evaluation/calculate_classification_metrics.py
+& $py evaluation/verify_outputs.py
+& $py -m unittest discover -s tests -p 'test_*.py' -v
 ~~~
 
-The downloader fetches and checksums the [GSE99511](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE99511) and [GSE46306](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE46306) series matrices and the GSE46306 supplementary matrix. Preprocessing retains 64 GSE99511 participants and the strict 37-participant GSE46306 cohort. The archived external transfer comparison uses fixed predictions from commit 9ff91d37d0dd2fdcd87d52278eebaefb10c36dbd, which is why it requires the original Git history.
+The downloader verifies the GEO series matrices and GSE46306 supplementary matrix against recorded SHA-256 hashes. Preprocessing retains 64 GSE99511 participants and the strict 37-participant GSE46306 cohort. The transfer permutation uses fixed predictions recovered from the original Git commit. Dataset links: [GSE99511](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE99511) and [GSE46306](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE46306).
 
-Outputs appear under results/reproduction, grouped by accession. The cohort directories contain out-of-fold predictions, panels, uncertainty estimates and sensitivity summaries. The GSE99511 directory also contains augmentation results and both permutation analyses. The cmpb subdirectory contains the joint-search classification metrics and intervals. Reuse the same output directory to resume a run. If inputs, dependencies or experiment code change, use a fresh directory before starting the analysis again.
+Five outer split seeds are 100–104. Inner selection seeds are 2030 plus five times the zero-based repetition index plus the fold index. The full-pipeline permutation uses 99 draws and seed 139051. The LDA permutation uses 999 draws with seeds 1–999. The archived transfer permutation uses seed 2026 and 1,000,000 draws. Augmentation uses seeds 0–2; the participant-cluster bootstrap uses seed 104 and 10,000 draws. CIN3 is the positive class. Metric estimates average five repetition-level values; confidence intervals resample participants within class and retain each participant’s repeated predictions together.
 
-The five outer split seeds are 100–104. The inner seed is 2030 plus five times the zero-based repetition index plus the fold index. The full-pipeline test uses 99 draws and seed 139051. The separate LDA test uses 999 draws with seeds 1–999. The archived transfer test uses seed 2026 and 1,000,000 draws. Augmentation uses seeds 0–2, and the participant bootstrap uses seed 104 and 10,000 draws.
+Only scripts, configuration and dependencies are versioned. Downloaded datasets and generated results are reproducible and excluded by `.gitignore`.
